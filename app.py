@@ -204,7 +204,7 @@ def weather_description(code):
 
 
 # GET WEATHER DATA
-
+@st.cache_data(ttl=600)
 def get_weather(city):
 
     geo = requests.get(
