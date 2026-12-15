@@ -203,74 +203,82 @@ def weather_description(code):
     return codes.get(code, "Unknown Weather")
 
 
+
 # GET WEATHER DATA
+
 @st.cache_data(ttl=600)
 def get_weather(city):
 
-    geo = requests.get(
-        "https://geocoding-api.open-meteo.com/v1/search",
-        params={
-            "name": city,
-            "count": 1,
-            "language": "en",
-            "format": "json"
-        },
-        timeout=20
-    )
+    try:
+        geo = requests.get(
+            "https://geocoding-api.open-meteo.com/v1/search",
+            params={
+                "name": city,
+                "count": 1,
+                "language": "en",
+                "format": "json"
+            },
+            timeout=20
+        )
 
-    geo.raise_for_status()
+        if geo.status_code == 429:
+            return None, "Weather API is busy. Please try again later."
 
-    results = geo.json().get("results")
+        geo.raise_for_status()
 
-    if not results:
-        return None, "City not found. Please enter a valid city."
+        results = geo.json().get("results")
 
-    location = results[0]
+        if not results:
+            return None, "City not found. Please enter a valid city."
 
-    response = requests.get(
-        "https://api.open-meteo.com/v1/forecast",
-        params={
-            "latitude": location["latitude"],
-            "longitude": location["longitude"],
+        location = results[0]
 
-            "current": (
-                "temperature_2m,"
-                "relative_humidity_2m,"
-                "apparent_temperature,"
-                "precipitation,"
-                "rain,"
-                "wind_speed_10m,"
-                "weather_code"
-            ),
+        response = requests.get(
+            "https://api.open-meteo.com/v1/forecast",
+            params={
+                "latitude": location["latitude"],
+                "longitude": location["longitude"],
+                "current": (
+                    "temperature_2m,"
+                    "relative_humidity_2m,"
+                    "apparent_temperature,"
+                    "precipitation,"
+                    "rain,"
+                    "wind_speed_10m,"
+                    "weather_code"
+                ),
+                "daily": (
+                    "weather_code,"
+                    "temperature_2m_max,"
+                    "temperature_2m_min,"
+                    "precipitation_probability_max,"
+                    "precipitation_sum,"
+                    "wind_speed_10m_max,"
+                    "wind_gusts_10m_max"
+                ),
+                "forecast_days": 7,
+                "timezone": "auto"
+            },
+            timeout=20
+        )
 
-            "daily": (
-                "weather_code,"
-                "temperature_2m_max,"
-                "temperature_2m_min,"
-                "precipitation_probability_max,"
-                "precipitation_sum,"
-                "wind_speed_10m_max,"
-                "wind_gusts_10m_max"
-            ),
+        if response.status_code == 429:
+            return None, "Weather API is busy. Please try again later."
 
-            "forecast_days": 7,
-            "timezone": "auto"
-        },
-        timeout=20
-    )
+        response.raise_for_status()
 
-    response.raise_for_status()
+        result = response.json()
 
-    result = response.json()
+        return {
+            "location": location,
+            "current": result["current"],
+            "daily": result["daily"],
+            "units": result["current_units"],
+            "daily_units": result["daily_units"]
+        }, None
 
-    return {
-        "location": location,
-        "current": result["current"],
-        "daily": result["daily"],
-        "units": result["current_units"],
-        "daily_units": result["daily_units"]
-    }, None
-
+    except requests.exceptions.RequestException as e:
+        return None, f"Weather API connection error: {e}"
 
 # WEATHER RISK ANALYSIS
 
